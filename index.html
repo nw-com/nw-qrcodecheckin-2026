@@ -121,15 +121,33 @@
             }
         }
 
+        /* 手機直屏：公開儀表板表格自動縮小字體，維持單頁欄寬不出現橫向捲動 */
+        @media (max-width: 640px) {
+            #public-dashboard-content table { font-size: 10px; }
+            #public-dashboard-content table th,
+            #public-dashboard-content table td {
+                padding: 4px 2px;
+                font-size: 10px;
+                white-space: normal;
+            }
+            #public-dashboard-content table th *,
+            #public-dashboard-content table td * {
+                font-size: inherit;
+                white-space: normal;
+            }
+        }
+
     </style>
 </head>
 <body class="bg-red-600 text-gray-800 transition-colors duration-300">
 
     <!-- Public View -->
     <div id="public-dashboard-view" class="hidden max-w-7xl mx-auto p-4 md:p-6 h-screen flex flex-col overflow-hidden">
-         <header id="public-header" class="text-center mb-2 md:mb-6 pb-2 md:pb-4 border-b shrink-0">
-             <h1 id="public-community-name-display" class="text-2xl md:text-3xl font-bold text-red-700">載入中...</h1>
-             <p id="public-event-title-display" class="text-xl md:text-2xl text-gray-800 mt-1"></p>
+         <header id="public-header" class="relative flex flex-col items-center justify-center text-center mb-2 md:mb-6 py-2 md:py-4 border-b shrink-0 portrait:flex-row portrait:flex-wrap portrait:gap-x-3 portrait:gap-y-1">
+             <h1 id="public-community-name-display" class="text-2xl md:text-3xl font-bold text-red-700 portrait:w-full">載入中...</h1>
+             <p id="public-event-title-display" class="text-xl md:text-2xl text-gray-800 mt-1 portrait:order-2 portrait:mt-0 portrait:w-full"></p>
+             <span id="public-date-display" class="absolute left-4 top-1/2 -translate-y-1/2 text-sm md:text-base font-semibold tabular-nums portrait:static portrait:left-auto portrait:top-auto portrait:translate-y-0 portrait:order-3"></span>
+             <span id="public-time-display" class="absolute right-4 top-1/2 -translate-y-1/2 text-sm md:text-base font-semibold tabular-nums portrait:static portrait:right-auto portrait:top-auto portrait:translate-y-0 portrait:order-4"></span>
          </header>
          <!-- Controls under header -->
          <div id="public-controls" class="mb-2 md:mb-4 flex items-center justify-between gap-3 flex-wrap shrink-0"></div>
@@ -386,9 +404,21 @@
                                         <th class="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style="width: 8%;">戶數</th>
                                         <th class="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style="width: 10%;">區分權(%)</th>
                                         <th class="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style="width: 7%;">QR Code</th>
+                                        <th class="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style="width: 8%;">有效票數</th>
+                                        <th class="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style="width: 10%;">有效區分權比(%)</th>
                                     </tr>
                                 </thead>
                                 <tbody id="residents-list" class="bg-white divide-y divide-gray-200"></tbody>
+                                <tfoot id="residents-list-footer" class="bg-gray-100 font-semibold sticky bottom-0">
+                                    <tr>
+                                        <td class="px-2 py-2 text-center" colspan="9">彙總</td>
+                                        <td class="px-2 py-2 text-center" id="footer-total-households">0</td>
+                                        <td class="px-2 py-2 text-center" id="footer-total-ownership">0%</td>
+                                        <td class="px-2 py-2"></td>
+                                        <td class="px-2 py-2 text-center text-red-600" id="footer-total-valid-votes">0</td>
+                                        <td class="px-2 py-2 text-center text-orange-600" id="footer-total-valid-ownership">0%</td>
+                                    </tr>
+                                </tfoot>
                             </table>
                         </div>
                     </div>
@@ -699,6 +729,14 @@
                     <div>
                         <label for="resident-household-count" class="block text-sm font-medium text-gray-700">戶數</label>
                         <input type="number" id="resident-household-count" step="1" min="1" value="1" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-red-500 focus:border-red-500" placeholder="預設為 1">
+                    </div>
+                    <div>
+                        <label for="resident-valid-votes" class="block text-sm font-medium text-gray-700">有效票數</label>
+                        <input type="number" id="resident-valid-votes" step="1" min="1" value="1" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-red-500 focus:border-red-500" placeholder="預設同戶數">
+                    </div>
+                    <div>
+                        <label for="resident-valid-ownership" class="block text-sm font-medium text-gray-700">有效區分權比 (%)</label>
+                        <input type="number" id="resident-valid-ownership" step="0.0001" min="0" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-red-500 focus:border-red-500" placeholder="預設同區分權比例">
                     </div>
                 </div>
                  <div class="items-center px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
@@ -2837,6 +2875,20 @@ const topicCells = currentTopics.map((t, tIdx) => {
             const residentAreaInput = document.getElementById('resident-area');
             const residentOwnershipInput = document.getElementById('resident-ownership');
             const residentHouseholdCountInput = document.getElementById('resident-household-count');
+            const residentValidVotesInput = document.getElementById('resident-valid-votes');
+            const residentValidOwnershipInput = document.getElementById('resident-valid-ownership');
+
+            function getResidentValidVotes(resident) {
+                const vv = parseInt(resident?.validVotes, 10);
+                if (!isNaN(vv) && vv > 0) return vv;
+                return parseInt(resident?.householdCount, 10) || 1;
+            }
+
+            function getResidentValidOwnership(resident) {
+                const vo = parseFloat(resident?.validOwnership);
+                if (!isNaN(vo) && vo >= 0) return vo;
+                return parseFloat(resident?.ownership) || 0;
+            }
 
             function openResidentModal(resident = null) {
                 addResidentForm.reset();
@@ -2850,10 +2902,14 @@ const topicCells = currentTopics.map((t, tIdx) => {
                     residentAreaInput.value = resident.area || 0;
                     residentOwnershipInput.value = resident.ownership || 0;
                     residentHouseholdCountInput.value = resident.householdCount || 1;
+                    residentValidVotesInput.value = getResidentValidVotes(resident);
+                    residentValidOwnershipInput.value = getResidentValidOwnership(resident);
                 } else {
                     residentModalTitle.textContent = '新增住戶';
                     residentIdInput.value = '';
                     residentHouseholdCountInput.value = 1;
+                    residentValidVotesInput.value = 1;
+                    residentValidOwnershipInput.value = '';
                 }
                 residentModal.classList.remove('hidden');
             }
@@ -2877,16 +2933,19 @@ const topicCells = currentTopics.map((t, tIdx) => {
                 const area = parseFloat(residentAreaInput.value) || 0;
                 const ownership = parseFloat(residentOwnershipInput.value) || 0;
                 const householdCount = parseInt(residentHouseholdCountInput.value, 10) || 1;
+                const validVotes = parseInt(residentValidVotesInput.value, 10) || householdCount;
+                const validOwnershipRaw = residentValidOwnershipInput.value === '' ? NaN : parseFloat(residentValidOwnershipInput.value);
+                const validOwnership = (!isNaN(validOwnershipRaw) && validOwnershipRaw >= 0) ? validOwnershipRaw : ownership;
                 const residentId = residentIdInput.value;
                 const createdAt = Date.now();
 
                 try {
                     if (residentId) {
                         const residentRef = doc(db, ...residentDocPath(selectedEventId, residentId));
-                        await updateDoc(residentRef, { qrcodeValue, unit, name, address, area, ownership, householdCount });
+                        await updateDoc(residentRef, { qrcodeValue, unit, name, address, area, ownership, householdCount, validVotes, validOwnership });
                     } else {
                         await addDoc(collection(db, ...residentsCollectionPath(selectedEventId)), {
-                            qrcodeValue, unit, name, address, area, ownership, householdCount, isCheckedIn: false, checkInTimestamp: null, createdAt
+                            qrcodeValue, unit, name, address, area, ownership, householdCount, validVotes, validOwnership, isCheckedIn: false, checkInTimestamp: null, createdAt
                         });
                     }
                     closeResidentModal();
@@ -2898,10 +2957,29 @@ const topicCells = currentTopics.map((t, tIdx) => {
                 }
             });
 
+            function updateResidentsListFooter() {
+                const totalHouseholds = (Array.isArray(allResidentsForSelectedEvent) ? allResidentsForSelectedEvent : []).reduce((sum, r) => sum + (parseInt(r.householdCount, 10) || 1), 0);
+                const totalOwnership = (Array.isArray(allResidentsForSelectedEvent) ? allResidentsForSelectedEvent : []).reduce((sum, r) => sum + (parseFloat(r.ownership) || 0), 0);
+                const totalValidVotes = (Array.isArray(allResidentsForSelectedEvent) ? allResidentsForSelectedEvent : []).reduce((sum, r) => sum + getResidentValidVotes(r), 0);
+                const totalValidOwnership = (Array.isArray(allResidentsForSelectedEvent) ? allResidentsForSelectedEvent : []).reduce((sum, r) => sum + getResidentValidOwnership(r), 0);
+                const footerEl = document.getElementById('residents-list-footer');
+                if (footerEl) {
+                    const hhEl = document.getElementById('footer-total-households');
+                    const ownEl = document.getElementById('footer-total-ownership');
+                    const vvEl = document.getElementById('footer-total-valid-votes');
+                    const voEl = document.getElementById('footer-total-valid-ownership');
+                    if (hhEl) hhEl.textContent = totalHouseholds;
+                    if (ownEl) ownEl.textContent = `${totalOwnership.toFixed(2)}%`;
+                    if (vvEl) vvEl.textContent = totalValidVotes;
+                    if (voEl) voEl.textContent = `${totalValidOwnership.toFixed(2)}%`;
+                }
+            }
+
             function renderAllResidents(tbody) {
                 tbody.innerHTML = '';
                 if (allResidentsForSelectedEvent.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="12" class="p-4 text-center text-gray-500">請新增住戶</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="14" class="p-4 text-center text-gray-500">請新增住戶</td></tr>`;
+                    updateResidentsListFooter();
                     return;
                 }
                 
@@ -2917,6 +2995,8 @@ const topicCells = currentTopics.map((t, tIdx) => {
                     const manualCheckinBtnClass = resident.isCheckedIn ? 'bg-green-500 hover:bg-green-600' : 'bg-gray-400 hover:bg-gray-500';
                     const manualCheckinBtnText = resident.isCheckedIn ? '取消報到' : '手動報到';
                     const qrValue = resident.qrcodeValue || resident.id;
+                    const validVotes = getResidentValidVotes(resident);
+                    const validOwnership = getResidentValidOwnership(resident);
 
                     tr.innerHTML = `
                         <td class="px-2 py-2 whitespace-nowrap text-center">${resident.isCheckedIn ? '✔️' : '❌'}</td>
@@ -2935,6 +3015,8 @@ const topicCells = currentTopics.map((t, tIdx) => {
                         <td class="px-2 py-2 whitespace-nowrap">${resident.householdCount || 1}</td>
                         <td class="px-2 py-2 whitespace-nowrap">${resident.ownership || 0}%</td>
                         <td class="px-2 py-2"><div id="qr-${resident.id}" class="mx-auto"></div></td>
+                        <td class="px-2 py-2 whitespace-nowrap text-center font-semibold text-red-600">${validVotes}</td>
+                        <td class="px-2 py-2 whitespace-nowrap text-center font-semibold text-orange-600">${validOwnership.toFixed(4)}%</td>
                     `;
                     tbody.appendChild(tr);
                     new QRCode(document.getElementById(`qr-${resident.id}`), { text: qrValue, width: 48, height: 48 });
@@ -2943,7 +3025,7 @@ const topicCells = currentTopics.map((t, tIdx) => {
                 if (allResidentsForSelectedEvent.length > currentRenderLimit) {
                     const loadMoreRow = document.createElement('tr');
                     loadMoreRow.innerHTML = `
-                        <td colspan="12" class="p-4 text-center">
+                        <td colspan="14" class="p-4 text-center">
                             <button id="load-more-residents-btn" class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 shadow">
                                 載入更多住戶 (還有 ${allResidentsForSelectedEvent.length - currentRenderLimit} 筆)
                             </button>
@@ -2964,6 +3046,8 @@ const topicCells = currentTopics.map((t, tIdx) => {
                         renderAllResidents(tbody);
                     });
                 }
+
+                updateResidentsListFooter();
             }
 
             function updateResidentRow(resident, index) {
@@ -2995,6 +3079,8 @@ const topicCells = currentTopics.map((t, tIdx) => {
                 tr.children[8].textContent = resident.area || 0;
                 tr.children[9].textContent = resident.householdCount || 1;
                 tr.children[10].textContent = `${resident.ownership || 0}%`;
+                tr.children[12].textContent = getResidentValidVotes(resident);
+                tr.children[13].textContent = `${getResidentValidOwnership(resident).toFixed(4)}%`;
                 
                 // Regenerate QR Code (fast for single row)
                 const qrContainer = tr.children[11].querySelector('div');
@@ -3002,6 +3088,8 @@ const topicCells = currentTopics.map((t, tIdx) => {
                     qrContainer.innerHTML = '';
                     new QRCode(qrContainer, { text: resident.qrcodeValue || resident.id, width: 48, height: 48 });
                 }
+
+                updateResidentsListFooter();
             }
 
             function listenToResidents(eventId) {
@@ -3087,43 +3175,58 @@ const topicCells = currentTopics.map((t, tIdx) => {
                 const quorumMessage = document.getElementById('quorum-message');
                 const quorumPersonMessage = document.getElementById('quorum-person-message');
 
-                let checkedInCount = 0; // 人數（保留不再用於展示）
+                let checkedInCount = 0;
                 let recentCheckIns = [];
                 let totalOwnership = 0;
+                let totalValidOwnership = 0;
                 let checkedInOwnership = 0;
+                let checkedInValidOwnership = 0;
                 let totalHouseholds = 0;
+                let totalValidVotes = 0;
+                let checkedInValidVotes = 0;
                 let checkedInHouseholds = 0;
 
                 allResidentsForSelectedEvent.forEach(resident => {
                     const ownershipValue = parseFloat(resident.ownership) || 0;
+                    const validOwnershipValue = getResidentValidOwnership(resident);
                     const hc = parseInt(resident.householdCount, 10) || 1;
+                    const vv = getResidentValidVotes(resident);
                     totalOwnership += ownershipValue;
+                    totalValidOwnership += validOwnershipValue;
                     totalHouseholds += hc;
+                    totalValidVotes += vv;
                     if (resident.isCheckedIn) {
                         checkedInCount++;
+                        checkedInValidVotes += vv;
                         checkedInHouseholds += hc;
                         checkedInOwnership += ownershipValue;
+                        checkedInValidOwnership += validOwnershipValue;
                         recentCheckIns.push(resident);
                     }
                 });
 
                 document.getElementById('total-residents').textContent = totalHouseholds;
-                document.getElementById('checked-in-count').textContent = checkedInHouseholds;
-                document.getElementById('scanner-checked-in').textContent = checkedInHouseholds;
-                document.getElementById('scanner-total').textContent = totalHouseholds;
+                document.getElementById('checked-in-count').textContent = checkedInValidVotes;
+                document.getElementById('scanner-checked-in').textContent = checkedInValidVotes;
+                document.getElementById('scanner-total').textContent = totalValidVotes;
 
-                const personRate = totalHouseholds > 0 ? ((checkedInHouseholds / totalHouseholds) * 100).toFixed(2) : 0;
+                const personRate = totalValidVotes > 0 ? ((checkedInValidVotes / totalValidVotes) * 100).toFixed(2) : 0;
                 document.getElementById('check-in-rate').textContent = `${personRate}%`;
 
-                const ownershipRate = (checkedInOwnership).toFixed(2);
+                const ownershipRate = (checkedInValidOwnership).toFixed(2);
                 document.getElementById('ownership-check-in-rate').textContent = `${ownershipRate}%`;
 
                 const targetHouseholds = Math.ceil(totalHouseholds * (parseFloat(currentPersonQuorumRatio) || 0) / 100);
+                const targetValidVotes = targetHouseholds; // 以目標戶數為主
+                const targetValidOwnership = parseFloat(currentQuorumRatio) || 0; // 以目標門檻%為主
                 const isReached = checkedInHouseholds >= targetHouseholds;
                 const reachedText = isReached ? ' (已到達)' : '';
                 const colorClass = isReached ? 'text-green-600' : 'text-red-600';
-                document.getElementById('person-ratio-target').innerHTML = `(目標: ${currentPersonQuorumRatio}%／目標戶數: ${targetHouseholds} | 報到戶數: <span class="${colorClass}">${checkedInHouseholds}${reachedText}</span>)`;
-                document.getElementById('ownership-ratio-target').textContent = `(目標: ${currentQuorumRatio}%)`;
+                const isOwnershipReached = checkedInValidOwnership >= targetValidOwnership;
+                const ownershipReachedText = isOwnershipReached ? ' (已到達)' : '';
+                const ownershipColorClass = isOwnershipReached ? 'text-green-600' : 'text-red-600';
+                document.getElementById('person-ratio-target').innerHTML = `(目標: ${currentPersonQuorumRatio}%／目標戶數: ${targetHouseholds})`;
+                document.getElementById('ownership-ratio-target').innerHTML = `(目標: ${currentQuorumRatio}%)`;
 
 
                 if (currentPersonQuorumRatio > 0 && personRate >= currentPersonQuorumRatio) {
@@ -3177,6 +3280,16 @@ const topicCells = currentTopics.map((t, tIdx) => {
                     const residentsById = {};
                     const allResidents = Array.isArray(allResidentsForSelectedEvent) ? allResidentsForSelectedEvent : [];
                     allResidents.forEach(r => { residentsById[r.id] = r; });
+                    const getVV = (r) => {
+                        const vv = parseInt(r?.validVotes, 10);
+                        if (!isNaN(vv) && vv > 0) return vv;
+                        return parseInt(r?.householdCount, 10) || 1;
+                    };
+                    const getVO = (r) => {
+                        const vo = parseFloat(r?.validOwnership);
+                        if (!isNaN(vo) && vo >= 0) return vo;
+                        return parseFloat(r?.ownership) || 0;
+                    };
                     const checkedInResidents = allResidents.filter(r => r.isCheckedIn);
                     let html = '';
                     (Array.isArray(currentTopics) ? currentTopics : []).forEach((t, idx) => {
@@ -3184,6 +3297,7 @@ const topicCells = currentTopics.map((t, tIdx) => {
                         const eligibleResidentIdSet = new Set(eligibleResidents.map(r => r.id));
                         const eligibleCount = eligibleResidents.reduce((sum, r) => sum + (parseInt(r.householdCount, 10) || 1), 0);
                         const eligibleOwnershipTotal = eligibleResidents.reduce((sum, r) => sum + (parseFloat(r.ownership) || 0), 0);
+                        const eligibleValidOwnershipTotal = eligibleResidents.reduce((sum, r) => sum + getVO(r), 0);
                         const tvotes = votes.filter(v => v.topicId === t.id);
                         // 以「住戶」為單位去重，同一住戶同一選項只計一次
                         // 建立 residentId -> Set<optionIndex> 的映射
@@ -3192,18 +3306,18 @@ const topicCells = currentTopics.map((t, tIdx) => {
                             if (!selectionByResident.has(v.residentId)) selectionByResident.set(v.residentId, new Set());
                             selectionByResident.get(v.residentId).add(v.optionIndex);
                         });
-                        const votedEligibleHouseholds = eligibleResidents.reduce((sum, r) => selectionByResident.has(r.id) ? sum + (parseInt(r.householdCount, 10) || 1) : sum, 0);
-                        const notVotedEligibleHouseholds = Math.max(eligibleCount - votedEligibleHouseholds, 0);
-                        const notVotedOwnershipSum = eligibleResidents.reduce((sum, r) => !selectionByResident.has(r.id) ? sum + (parseFloat(r.ownership) || 0) : sum, 0);
+                        const votedEligibleVotes = eligibleResidents.reduce((sum, r) => selectionByResident.has(r.id) ? sum + getVV(r) : sum, 0);
+                        const totalEligibleVotes = eligibleResidents.reduce((sum, r) => sum + getVV(r), 0);
+                        const notVotedEligibleVotes = Math.max(totalEligibleVotes - votedEligibleVotes, 0);
+                        const notVotedOwnershipSum = eligibleResidents.reduce((sum, r) => !selectionByResident.has(r.id) ? sum + getVO(r) : sum, 0);
                         const optionStats = (Array.isArray(t.options) ? t.options : []).map((opt, optIdx) => {
                             let count = 0;
                             let ownershipSum = 0;
                             selectionByResident.forEach((set, rid) => {
                                 if (set.has(optIdx) && eligibleResidentIdSet.has(rid)) {
                                     const rr = residentsById[rid];
-                                    const hc = parseInt(rr?.householdCount, 10) || 1;
-                                    count += hc;
-                                    ownershipSum += parseFloat(rr?.ownership) || 0;
+                                    count += getVV(rr);
+                                    ownershipSum += getVO(rr);
                                 }
                             });
                             return { label: opt.label || `選項${optIdx + 1}`, count, ownership: ownershipSum };
@@ -3211,8 +3325,8 @@ const topicCells = currentTopics.map((t, tIdx) => {
                         const countThreshold = parseFloat(t.passCountThresholdPercent ?? 50);
                         const ownershipThreshold = parseFloat(t.passOwnershipThresholdPercent ?? 50);
                         const optsHtml = optionStats.map(s => {
-                            const countRatio = eligibleCount > 0 ? (s.count / eligibleCount) * 100 : 0;
-                            const ownershipRatio = eligibleOwnershipTotal > 0 ? (s.ownership / eligibleOwnershipTotal) * 100 : 0;
+                            const countRatio = totalEligibleVotes > 0 ? (s.count / totalEligibleVotes) * 100 : 0;
+                            const ownershipRatio = eligibleValidOwnershipTotal > 0 ? (s.ownership / eligibleValidOwnershipTotal) * 100 : 0;
                             const meetsBoth = countRatio >= countThreshold && ownershipRatio >= ownershipThreshold;
                             const meetsEither = !meetsBoth && (countRatio >= countThreshold || ownershipRatio >= ownershipThreshold);
                             const highlight = meetsBoth ? 'border-2 border-green-500' : (meetsEither ? 'border-2 border-yellow-500' : 'border border-gray-200');
@@ -3226,12 +3340,12 @@ const topicCells = currentTopics.map((t, tIdx) => {
                         }).join('');
                         
                         // Add "Not Voted" block
-                        const notVotedCountRatio = eligibleCount > 0 ? (notVotedEligibleHouseholds / eligibleCount) * 100 : 0;
-                        const notVotedOwnershipRatio = eligibleOwnershipTotal > 0 ? (notVotedOwnershipSum / eligibleOwnershipTotal) * 100 : 0;
+                        const notVotedCountRatio = totalEligibleVotes > 0 ? (notVotedEligibleVotes / totalEligibleVotes) * 100 : 0;
+                        const notVotedOwnershipRatio = eligibleValidOwnershipTotal > 0 ? (notVotedOwnershipSum / eligibleValidOwnershipTotal) * 100 : 0;
                         const notVotedHtml = `
                             <div class="border border-gray-200 rounded-md p-3 bg-gray-50">
                                 <div class="font-semibold text-gray-600">未投票</div>
-                                <div class="text-sm text-gray-600">票數：${notVotedEligibleHouseholds}（${notVotedCountRatio.toFixed(2)}%）</div>
+                                <div class="text-sm text-gray-600">票數：${notVotedEligibleVotes}（${notVotedCountRatio.toFixed(2)}%）</div>
                                 <div class="text-sm text-gray-600">區分權比例：${notVotedOwnershipRatio.toFixed(2)}%</div>
                             </div>
                         `;
@@ -3241,7 +3355,7 @@ const topicCells = currentTopics.map((t, tIdx) => {
                                 <div class="flex items-center justify-between">
                                     <div class="font-semibold">${getTopicDisplayName(t, idx)}：${t.title || ''}</div>
                                     <div class="flex items-center gap-2">
-                                        <div class="text-sm text-gray-600">應投票戶數：${eligibleCount}｜已投票：${votedEligibleHouseholds}｜未投票：${notVotedEligibleHouseholds}</div>
+                                        <div class="text-sm text-gray-600">應投票戶數：${eligibleCount}｜已投票(有效票數)：${votedEligibleVotes}｜未投票(有效票數)：${notVotedEligibleVotes}</div>
                                         <button class="view-topic-votes-btn px-2 py-1 text-xs sm:text-sm bg-indigo-600 text-white rounded-md hover:bg-indigo-700" data-topic-id="${t.id}" data-topic-idx="${idx}">查看投票明細</button>
                                         <button class="end-topic-btn px-2 py-1 text-xs sm:text-sm bg-red-600 text-white rounded-md hover:bg-red-700" data-topic-id="${t.id}">投票結束</button>
                                     </div>
@@ -4387,12 +4501,14 @@ const topicCells = currentTopics.map((t, tIdx) => {
                     showCustomAlert('沒有住戶資料可匯出。');
                     return;
                 }
-                const headers = ['qrcodeValue', 'unit', 'name', 'address', 'area', 'ownership', 'householdCount'];
+                const headers = ['qrcodeValue', 'unit', 'name', 'address', 'area', 'ownership', 'householdCount', 'validVotes', 'validOwnership'];
                 let csvContent = '\uFEFF' + headers.join(',') + '\n';
                 
                 allResidentsForSelectedEvent.forEach(resident => {
                     const row = headers.map(header => {
                         if (header === 'householdCount') return `"${parseInt(resident.householdCount, 10) || 1}"`;
+                        if (header === 'validVotes') return `"${getResidentValidVotes(resident)}"`;
+                        if (header === 'validOwnership') return `"${getResidentValidOwnership(resident)}"`;
                         return `"${resident[header] || ''}"`;
                     });
                     csvContent += row.join(',') + '\n';
@@ -4443,6 +4559,12 @@ const topicCells = currentTopics.map((t, tIdx) => {
                         headers.forEach((header, index) => {
                             residentData[header] = values[index] || '';
                         });
+                        const householdCount = parseInt(residentData.householdCount, 10) || 1;
+                        const validVotesRaw = parseInt(residentData.validVotes, 10);
+                        const validVotes = (!isNaN(validVotesRaw) && validVotesRaw > 0) ? validVotesRaw : householdCount;
+                        const ownership = parseFloat(residentData.ownership) || 0;
+                        const validOwnershipRaw = parseFloat(residentData.validOwnership);
+                        const validOwnership = (!isNaN(validOwnershipRaw) && validOwnershipRaw >= 0) ? validOwnershipRaw : ownership;
 
                         const newResidentRef = doc(collection(db, ...residentsCollectionPath(selectedEventId)));
                         batch.set(newResidentRef, {
@@ -4451,8 +4573,10 @@ const topicCells = currentTopics.map((t, tIdx) => {
                             name: residentData.name || '',
                             address: residentData.address || '',
                             area: parseFloat(residentData.area) || 0,
-                            ownership: parseFloat(residentData.ownership) || 0,
-                            householdCount: parseInt(residentData.householdCount, 10) || 1,
+                            ownership,
+                            householdCount,
+                            validVotes,
+                            validOwnership,
                             isCheckedIn: false,
                             checkInTimestamp: null,
                             createdAt: importTimestamp + i
@@ -4986,6 +5110,16 @@ const topicCells = currentTopics.map((t, tIdx) => {
             const publicEventTitle = document.getElementById('public-event-title-display');
             const publicControls = document.getElementById('public-controls');
             const publicDashboardContent = document.getElementById('public-dashboard-content');
+            const publicDateDisplay = document.getElementById('public-date-display');
+            const publicTimeDisplay = document.getElementById('public-time-display');
+            const pad2 = (n) => String(n).padStart(2, '0');
+            const updatePublicClock = () => {
+                const now = new Date();
+                if (publicDateDisplay) publicDateDisplay.textContent = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+                if (publicTimeDisplay) publicTimeDisplay.textContent = `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+            };
+            updatePublicClock();
+            setInterval(updatePublicClock, 1000);
 
             const params = new URLSearchParams(window.location.search);
             let publicTarget = (params.get('target') || 'checkin').toLowerCase();
@@ -5030,17 +5164,17 @@ const topicCells = currentTopics.map((t, tIdx) => {
                     publicEventTitle.textContent = (data.eventName && String(data.eventName).trim()) ? data.eventName : defaultTitle;
 
                     if (publicTarget === 'vote') {
-                        publicHeader.className = 'text-center mb-6 pb-4 bg-red-700 text-white rounded-lg shadow';
-                        publicCommunityName.className = 'text-4xl font-extrabold text-white';
-                        publicEventTitle.className = 'text-2xl text-red-100 mt-1';
+                        publicHeader.className = 'relative flex flex-col items-center justify-center text-center mb-6 py-4 bg-red-700 text-white rounded-lg shadow portrait:flex-row portrait:flex-wrap portrait:gap-x-3 portrait:gap-y-1';
+                        publicCommunityName.className = 'text-4xl font-extrabold text-white portrait:w-full';
+                        publicEventTitle.className = 'text-2xl text-red-100 mt-1 portrait:order-2 portrait:mt-0 portrait:w-full';
                     } else if (publicTarget === 'checkin-details') {
-                        publicHeader.className = 'text-center mb-6 pb-4 bg-green-700 text-white rounded-lg shadow';
-                        publicCommunityName.className = 'text-4xl font-extrabold text-white';
-                        publicEventTitle.className = 'text-2xl text-green-100 mt-1';
+                        publicHeader.className = 'relative flex flex-col items-center justify-center text-center mb-6 py-4 bg-green-700 text-white rounded-lg shadow portrait:flex-row portrait:flex-wrap portrait:gap-x-3 portrait:gap-y-1';
+                        publicCommunityName.className = 'text-4xl font-extrabold text-white portrait:w-full';
+                        publicEventTitle.className = 'text-2xl text-green-100 mt-1 portrait:order-2 portrait:mt-0 portrait:w-full';
                     } else {
-                        publicHeader.className = 'text-center mb-6 pb-4 bg-red-700 text-white rounded-lg shadow';
-                        publicCommunityName.className = 'text-4xl font-extrabold text-white';
-                        publicEventTitle.className = 'text-2xl text-red-100 mt-1';
+                        publicHeader.className = 'relative flex flex-col items-center justify-center text-center mb-6 py-4 bg-red-700 text-white rounded-lg shadow portrait:flex-row portrait:flex-wrap portrait:gap-x-3 portrait:gap-y-1';
+                        publicCommunityName.className = 'text-4xl font-extrabold text-white portrait:w-full';
+                        publicEventTitle.className = 'text-2xl text-red-100 mt-1 portrait:order-2 portrait:mt-0 portrait:w-full';
                     }
                     const residentsColRef = collection(db, ...residentsCollectionPath(eventId));
                     onSnapshot(residentsColRef, (residentsSnapshot) => {
@@ -5077,6 +5211,20 @@ const topicCells = currentTopics.map((t, tIdx) => {
                 const baseResidents = [...residentsData].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
                 const serialById = {};
                 baseResidents.forEach((r, i) => { serialById[r.id] = i + 1; });
+                const getVV = (r) => {
+                    const vv = parseInt(r?.validVotes, 10);
+                    if (!isNaN(vv) && vv > 0) return vv;
+                    return parseInt(r?.householdCount, 10) || 1;
+                };
+                const getVO = (r) => {
+                    const vo = parseFloat(r?.validOwnership);
+                    if (!isNaN(vo) && vo >= 0) return vo;
+                    return parseFloat(r?.ownership) || 0;
+                };
+                const sumHH = (arr) => arr.reduce((s, r) => s + (parseInt(r.householdCount, 10) || 1), 0);
+                const sumVV = (arr) => arr.reduce((s, r) => s + getVV(r), 0);
+                const sumVO = (arr) => arr.reduce((s, r) => s + getVO(r), 0);
+                const checkedFilter = (r) => r.checkInStatus === '已報到' || r.isCheckedIn;
                 const compareByUnit = (a, b) => {
                     const ua = String(a.unit || '');
                     const ub = String(b.unit || '');
@@ -5087,21 +5235,30 @@ const topicCells = currentTopics.map((t, tIdx) => {
                 };
                 if (publicCheckinSortMode === 'status-unchecked-first') {
                     sortedResidents.sort((a, b) => {
-                        const aChecked = a.checkInStatus === '已報到' || a.isCheckedIn;
-                        const bChecked = b.checkInStatus === '已報到' || b.isCheckedIn;
+                        const aChecked = checkedFilter(a);
+                        const bChecked = checkedFilter(b);
                         if (aChecked !== bChecked) return aChecked ? 1 : -1;
                         return compareByUnit(a, b);
                     });
                 } else if (publicCheckinSortMode === 'status-checked-first') {
                     sortedResidents.sort((a, b) => {
-                        const aChecked = a.checkInStatus === '已報到' || a.isCheckedIn;
-                        const bChecked = b.checkInStatus === '已報到' || b.isCheckedIn;
+                        const aChecked = checkedFilter(a);
+                        const bChecked = checkedFilter(b);
                         if (aChecked !== bChecked) return aChecked ? -1 : 1;
                         return compareByUnit(a, b);
                     });
                 } else {
                     sortedResidents.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
                 }
+
+                const totalHH = sumHH(sortedResidents);
+                const totalOwnership = sumVO(sortedResidents);
+                const checkedArr = sortedResidents.filter(checkedFilter);
+                const checkedVV = sumVV(checkedArr);
+                const totalVV = sumVV(sortedResidents);
+                const checkedVO = sumVO(checkedArr);
+                const uncheckedVV = Math.max(totalVV - checkedVV, 0);
+                const uncheckedVO = Math.max(totalOwnership - checkedVO, 0);
 
                 const tableHtml = `
                     <div class="bg-white rounded-xl shadow-md overflow-hidden flex flex-col flex-grow">
@@ -5118,7 +5275,7 @@ const topicCells = currentTopics.map((t, tIdx) => {
                                 </thead>
                                 <tbody id="checkin-details-tbody" class="bg-white divide-y divide-gray-200">
                                     ${sortedResidents.length > 0 ? sortedResidents.map((r, index) => {
-                                        const isCheckedIn = r.checkInStatus === '已報到' || r.isCheckedIn;
+                                        const isCheckedIn = checkedFilter(r);
                                         const statusClass = isCheckedIn ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800';
                                         const statusText = isCheckedIn ? '已報到' : '未報到';
                                         
@@ -5164,10 +5321,12 @@ const topicCells = currentTopics.map((t, tIdx) => {
                             </table>
                         </div>
                         <div class="bg-gray-50 px-6 py-3 border-t border-gray-200 text-sm text-gray-500 flex justify-between items-center">
-                            <span>總戶數: ${sortedResidents.length}</span>
+                            <span>總戶數: ${totalHH}</span>
                             <div class="flex gap-4">
-                                <span>已報到: ${sortedResidents.filter(r => r.checkInStatus === '已報到' || r.isCheckedIn).length}</span>
-                                <span>未報到: ${sortedResidents.length - sortedResidents.filter(r => r.checkInStatus === '已報到' || r.isCheckedIn).length}</span>
+                                <span>已報到有效票數: ${checkedVV}</span>
+                                <span>未報到有效票數: ${uncheckedVV}</span>
+                                <span>已報到有效區分權: ${checkedVO.toFixed(2)}%</span>
+                                <span>未報到有效區分權: ${uncheckedVO.toFixed(2)}%</span>
                             </div>
                         </div>
                     </div>
@@ -5243,9 +5402,11 @@ const topicCells = currentTopics.map((t, tIdx) => {
                                 <p>列印日期: ${dateStr}</p>
                             </div>
                             <div class="bg-gray-50 px-6 py-3 border-b border-gray-200 text-sm text-gray-500 flex justify-between items-center mb-4">
-                                <span>總戶數: ${sortedResidents.length}</span>
-                                <span style="margin-left: 20px;">已報到: ${sortedResidents.filter(r => r.checkInStatus === '已報到' || r.isCheckedIn).length}</span>
-                                <span style="margin-left: 20px;">未報到: ${sortedResidents.length - sortedResidents.filter(r => r.checkInStatus === '已報到' || r.isCheckedIn).length}</span>
+                                <span>總戶數: ${totalHH}</span>
+                                <span style="margin-left: 20px;">已報到有效票數: ${checkedVV}</span>
+                                <span style="margin-left: 20px;">未報到有效票數: ${uncheckedVV}</span>
+                                <span style="margin-left: 20px;">已報到有效區分權: ${checkedVO.toFixed(2)}%</span>
+                                <span style="margin-left: 20px;">未報到有效區分權: ${uncheckedVO.toFixed(2)}%</span>
                             </div>
                             <table class="print-table">
                                 <thead>
@@ -5326,11 +5487,28 @@ const topicCells = currentTopics.map((t, tIdx) => {
                 if (voteBtn) voteBtn.addEventListener('click', (e) => { e.preventDefault(); updatePublicUrlAndTarget('vote'); renderPublicVoteDashboard(eventData, residentsData); });
 
                 let checkedInOwnership = 0;
+                let checkedInArea = 0;
+                let totalValidOwnership = 0;
+                let checkedInValidOwnership = 0;
+                let totalValidVotes = 0;
+                let checkedInValidVotes = 0;
                 const totalHouseholds = residentsData.reduce((sum, r) => sum + (parseInt(r.householdCount, 10) || 1), 0);
                 const checkedInHouseholds = residentsData.reduce((sum, r) => r.isCheckedIn ? sum + (parseInt(r.householdCount, 10) || 1) : sum, 0);
-                residentsData.forEach(r => { if (r.isCheckedIn) { checkedInOwnership += parseFloat(r.ownership) || 0; } });
-                const personRate = totalHouseholds > 0 ? parseFloat(((checkedInHouseholds / totalHouseholds) * 100).toFixed(2)) : 0;
-                const ownershipRate = parseFloat(checkedInOwnership.toFixed(2));
+                residentsData.forEach(r => {
+                    const ownershipVal = parseFloat(r.ownership) || 0;
+                    const validOwnershipVal = (parseFloat(r?.validOwnership) >= 0 && !isNaN(parseFloat(r?.validOwnership))) ? parseFloat(r.validOwnership) : ownershipVal;
+                    const vvVal = (parseInt(r?.validVotes, 10) > 0 && !isNaN(parseInt(r?.validVotes, 10))) ? parseInt(r.validVotes, 10) : (parseInt(r.householdCount, 10) || 1);
+                    totalValidOwnership += validOwnershipVal;
+                    totalValidVotes += vvVal;
+                    if (r.isCheckedIn) {
+                        checkedInOwnership += ownershipVal;
+                        checkedInArea += parseFloat(r.area) || 0;
+                        checkedInValidOwnership += validOwnershipVal;
+                        checkedInValidVotes += vvVal;
+                    }
+                });
+                const personRate = totalValidVotes > 0 ? parseFloat(((checkedInValidVotes / totalValidVotes) * 100).toFixed(2)) : 0;
+                const ownershipRate = parseFloat(checkedInValidOwnership.toFixed(2));
                 
                 const personQuorumRatio = parseFloat(eventData.personRatio) || 0;
                 const ownershipQuorumRatio = parseFloat(eventData.ownershipRatio) || 0;
@@ -5339,34 +5517,41 @@ const topicCells = currentTopics.map((t, tIdx) => {
                 const ownershipQuorumReached = ownershipQuorumRatio > 0 && ownershipRate >= ownershipQuorumRatio;
 
                 const targetHouseholdsVal = Math.ceil(totalHouseholds * (parseFloat(personQuorumRatio) || 0) / 100);
+                const targetValidVotesVal = targetHouseholdsVal; // 以目標戶數為主
+                const targetValidOwnershipVal = parseFloat(ownershipQuorumRatio) || 0; // 以目標門檻%為主
                 const isReachedVal = checkedInHouseholds >= targetHouseholdsVal;
                 const reachedTextVal = isReachedVal ? ' (已到達)' : '';
                 const colorClassVal = isReachedVal ? 'text-green-600' : 'text-red-600';
+                const isOwnershipReachedVal = checkedInValidOwnership >= targetValidOwnershipVal;
+                const ownershipReachedTextVal = isOwnershipReachedVal ? ' (已到達)' : '';
+                const ownershipColorClassVal = isOwnershipReachedVal ? 'text-green-600' : 'text-red-600';
 
                 publicDashboardContent.innerHTML = `
                     <div class="bg-white px-6 py-6 rounded-xl shadow-md flex flex-col items-start justify-center h-full text-left">
                          <div>
-                             <p class="text-2xl font-medium text-gray-500">總住戶數</p>
-                             <p class="text-5xl font-bold text-red-600">${totalHouseholds}</p>
+                             <p class="text-4xl font-medium text-gray-500">總住戶數</p>
+                             <p class="text-7xl font-bold text-red-600">${totalHouseholds}</p>
                          </div>
                     </div>
                     <div class="bg-white px-6 py-6 rounded-xl shadow-md flex flex-col items-start justify-center h-full text-left">
                          <div>
-                             <p class="text-2xl font-medium text-gray-500">已報到戶數</p>
-                             <p class="text-5xl font-bold text-green-600">${checkedInHouseholds}</p>
+                             <p class="text-4xl font-medium text-gray-500">已報到戶數</p>
+                             <p class="text-7xl font-bold text-green-600">${checkedInHouseholds}</p>
                          </div>
                     </div>
                     <div class="bg-white px-6 py-6 rounded-xl shadow-md flex flex-col items-start justify-center h-full text-left">
                          <div>
-                             <p class="text-2xl font-medium text-gray-500">戶數報到率 <span class="text-xs">(目標: ${personQuorumRatio}%／目標戶數: ${targetHouseholdsVal} | 報到戶數: <span class="${colorClassVal}">${checkedInHouseholds}${reachedTextVal}</span>)</span></p>
-                             <p class="text-5xl font-bold text-orange-600">${personRate}%</p>
+                             <p class="text-4xl font-medium text-gray-500">戶數報到率</p>
+                             <span class="text-xs">(目標: ${personQuorumRatio}%／目標戶數: ${targetHouseholdsVal})</span>
+                             <p class="text-7xl font-bold text-orange-600">${personRate.toFixed(2)}%</p>
                          </div>
                         <span class="${personQuorumReached ? '' : 'hidden'} text-green-600 font-bold text-lg mt-2">已達法定開會人數</span>
                     </div>
                     <div class="bg-white px-6 py-6 rounded-xl shadow-md flex flex-col items-start justify-center h-full text-left">
                          <div>
-                             <p class="text-2xl font-medium text-gray-500">區分權報到率 <span class="text-xs">(目標: ${ownershipQuorumRatio}%)</span></p>
-                             <p class="text-5xl font-bold text-blue-600">${ownershipRate}%</p>
+                             <p class="text-4xl font-medium text-gray-500">區分權報到率</p>
+                             <span class="text-xs">(目標: ${ownershipQuorumRatio}%)　報到坪數加總: ${Math.round(checkedInArea * 100) / 100}</span>
+                             <p class="text-7xl font-bold text-blue-600">${ownershipRate.toFixed(2)}%</p>
                          </div>
                         <span class="${ownershipQuorumReached ? '' : 'hidden'} text-green-600 font-bold text-lg mt-2">已達法定開會區分權比例</span>
                     </div>
@@ -5388,11 +5573,96 @@ const topicCells = currentTopics.map((t, tIdx) => {
                 const allResidents = Array.isArray(residentsData) ? residentsData : [];
                 allResidents.forEach(r => { residentsById[r.id] = r; });
                 const checkedInResidents = allResidents.filter(r => r.isCheckedIn);
+                const getVVPublic = (r) => {
+                    const vv = parseInt(r?.validVotes, 10);
+                    if (!isNaN(vv) && vv > 0) return vv;
+                    return parseInt(r?.householdCount, 10) || 1;
+                };
+                const getVOPublic = (r) => {
+                    const vo = parseFloat(r?.validOwnership);
+                    if (!isNaN(vo) && vo >= 0) return vo;
+                    return parseFloat(r?.ownership) || 0;
+                };
 
                 function getTopicDisplayNamePublic(topic, idx) {
                     const prefix = topic?.labelPrefix || '議題';
                     const serial = topic?.serialText || (idx + 1);
                     return `${prefix}${serial}`;
+                }
+
+                function classifyOptionPublic(optLabel) {
+                    const s = (optLabel || '').toString().trim();
+                    if (/^(同意|贊成|是|yes|for|通過|同意票)$/i.test(s)) return 'agree';
+                    if (/^(不同意|反對|否|no|against|否決|不同意票)$/i.test(s)) return 'disagree';
+                    if (/^(廢票|棄權|棄票|廢|invalid|abstain|spoiled|null|void)$/i.test(s)) return 'invalid';
+                    return 'other';
+                }
+
+                function aggregateTopicStatsPublic(topic, eligibleResidentsArr, eligibleResidentIdSet, eligibleValidOwnershipTotal, totalEligibleVotesSum, selectionMap, residentsIndex) {
+                    const opts = Array.isArray(topic.options) ? topic.options : [];
+                    const result = {
+                        agree: { count: 0, ownership: 0 },
+                        disagree: { count: 0, ownership: 0 },
+                        invalid: { count: 0, ownership: 0 },
+                        notVoted: { count: 0, ownership: 0 }
+                    };
+                    selectionMap.forEach((set, rid) => {
+                        if (!eligibleResidentIdSet.has(rid)) return;
+                        const rr = residentsIndex[rid];
+                        if (!rr) return;
+                        const vv = getVVPublic(rr);
+                        const vo = getVOPublic(rr);
+                        if (set.size === 0) return;
+                        let classifiedThisResident = false;
+                        set.forEach(optIdx => {
+                            const optLabel = (opts[optIdx] && opts[optIdx].label) || '';
+                            const cls = classifyOptionPublic(optLabel);
+                            if (cls === 'agree') {
+                                result.agree.count += vv;
+                                result.agree.ownership += vo;
+                                classifiedThisResident = true;
+                            } else if (cls === 'disagree') {
+                                result.disagree.count += vv;
+                                result.disagree.ownership += vo;
+                                classifiedThisResident = true;
+                            } else if (cls === 'invalid') {
+                                result.invalid.count += vv;
+                                result.invalid.ownership += vo;
+                                classifiedThisResident = true;
+                            } else {
+                                result.invalid.count += vv;
+                                result.invalid.ownership += vo;
+                                classifiedThisResident = true;
+                            }
+                        });
+                    });
+                    eligibleResidentsArr.forEach(rr => {
+                        const rid = rr.id;
+                        const set = selectionMap.get(rid);
+                        if (!set || set.size === 0) {
+                            result.notVoted.count += getVVPublic(rr);
+                            result.notVoted.ownership += getVOPublic(rr);
+                        }
+                    });
+                    return result;
+                }
+
+                function renderCategoryCardPublic(label, data, totalVotes, totalOwnership, highlightClass, titleClass) {
+                    const countRatio = totalVotes > 0 ? (data.count / totalVotes) * 100 : 0;
+                    const ownershipRatio = totalOwnership > 0 ? (data.ownership / totalOwnership) * 100 : 0;
+                    return `
+                        <div class="${highlightClass} rounded-md p-3">
+                            <div class="font-semibold whitespace-nowrap text-xs sm:text-sm md:text-base lg:text-xl xl:text-2xl mb-2 ${titleClass || ''}">${label}</div>
+                            <div class="text-gray-600 text-xs sm:text-sm md:text-base lg:text-lg xl:text-xl mb-1">
+                                <div class="whitespace-nowrap">有效票數：</div>
+                                <div class="whitespace-nowrap font-bold text-blue-600">${data.count}（${countRatio.toFixed(2)}%）</div>
+                            </div>
+                            <div class="text-gray-600 text-xs sm:text-sm md:text-base lg:text-lg xl:text-xl">
+                                <div class="whitespace-nowrap">有效區分所有權比例：</div>
+                                <div class="whitespace-nowrap font-bold text-blue-600">${ownershipRatio.toFixed(2)}%</div>
+                            </div>
+                        </div>
+                    `;
                 }
 
                 if (topics.length === 0) {
@@ -5401,25 +5671,20 @@ const topicCells = currentTopics.map((t, tIdx) => {
                     return;
                 }
 
-                const mode = window.publicVoteViewMode === 'tabs' ? 'tabs' : 'list';
                 let html = '';
                 let controlsHtml = '';
+
+                const mode = window.publicVoteViewMode === 'tabs' ? 'tabs' : 'list';
 
                 if (mode === 'tabs') {
                     // Tabs mode: make content container full width (single column)
                     publicDashboardContent.className = 'grid grid-cols-1 gap-6 flex-grow overflow-y-auto min-h-0 pb-20 md:pb-0';
                     const selectedIdx = Math.min(Math.max(parseInt(window.publicTopicIndex || 0, 10), 0), topics.length - 1);
-                    const tabsHtml = topics.map((t, idx) => {
-                        const active = idx === selectedIdx ? 'bg-indigo-600 text-white' : 'bg-gray-200 text-gray-700';
-                        return `<button class="public-topic-tab px-3 py-1 rounded-md text-sm ${active}" data-idx="${idx}">${getTopicDisplayNamePublic(t, idx)}</button>`;
-                    }).join(' ');
                     controlsHtml = `
-                        <div class="w-full space-y-2">
+                        <div class="w-full">
                             <div class="relative w-full h-9">
                                 <div class="absolute left-1/2 -translate-x-1/2">${toggleHtml}</div>
-                                <button id="toggle-public-view-mode" class="absolute right-0 px-2 py-1 text-xs sm:text-sm bg-gray-200 hover:bg-gray-300 rounded">切換為列表</button>
                             </div>
-                            <div class="flex flex-wrap justify-center gap-2">${tabsHtml}</div>
                         </div>
                     `;
 
@@ -5428,188 +5693,161 @@ const topicCells = currentTopics.map((t, tIdx) => {
                     const eligibleResidentIdSet = new Set(eligibleResidents.map(r => r.id));
                     const eligibleCount = eligibleResidents.reduce((sum, r) => sum + (parseInt(r.householdCount, 10) || 1), 0);
                     const eligibleOwnershipTotal = eligibleResidents.reduce((sum, r) => sum + (parseFloat(r.ownership) || 0), 0);
+                    const eligibleValidOwnershipTotal = eligibleResidents.reduce((sum, r) => sum + getVOPublic(r), 0);
                     const tvotes = votes.filter(v => v.topicId === t.id);
                     const selectionByResident = new Map();
                     tvotes.forEach(v => {
                         if (!selectionByResident.has(v.residentId)) selectionByResident.set(v.residentId, new Set());
                         selectionByResident.get(v.residentId).add(v.optionIndex);
                     });
-                    const votedEligibleHouseholds = eligibleResidents.reduce((sum, r) => selectionByResident.has(r.id) ? sum + (parseInt(r.householdCount, 10) || 1) : sum, 0);
-                    const notVotedEligibleHouseholds = Math.max(eligibleCount - votedEligibleHouseholds, 0);
-                    const notVotedOwnershipSum = eligibleResidents.reduce((sum, r) => !selectionByResident.has(r.id) ? sum + (parseFloat(r.ownership) || 0) : sum, 0);
-                    const optionStats = (Array.isArray(t.options) ? t.options : []).map((opt, optIdx) => {
-                        let count = 0;
-                        let ownershipSum = 0;
-                        selectionByResident.forEach((set, rid) => {
-                            if (set.has(optIdx) && eligibleResidentIdSet.has(rid)) {
-                                const rr = residentsById[rid];
-                                const hc = parseInt(rr?.householdCount, 10) || 1;
-                                count += hc;
-                                ownershipSum += parseFloat(rr?.ownership) || 0;
-                            }
-                        });
-                        return { label: opt.label || `選項${optIdx + 1}`, count, ownership: ownershipSum };
-                    });
+                    const totalEligibleVotes = eligibleResidents.reduce((sum, r) => sum + getVVPublic(r), 0);
+                    const votedEligibleVotes = eligibleResidents.reduce((sum, r) => selectionByResident.has(r.id) ? sum + getVVPublic(r) : sum, 0);
+                    const notVotedEligibleVotes = Math.max(totalEligibleVotes - votedEligibleVotes, 0);
                     const countThreshold = parseFloat(t.passCountThresholdPercent ?? 50);
                     const ownershipThreshold = parseFloat(t.passOwnershipThresholdPercent ?? 50);
-                    const columns = (optionStats.length || 1) + 1; // +1 for "Not Voted" block
-                    const optsHtml = optionStats.map(s => {
-                        const countRatio = eligibleCount > 0 ? (s.count / eligibleCount) * 100 : 0;
-                        const ownershipRatio = eligibleOwnershipTotal > 0 ? (s.ownership / eligibleOwnershipTotal) * 100 : 0;
-                        const meetsBoth = countRatio >= countThreshold && ownershipRatio >= ownershipThreshold;
-                        const meetsEither = !meetsBoth && (countRatio >= countThreshold || ownershipRatio >= ownershipThreshold);
-                        const highlight = meetsBoth ? 'border-2 border-green-500' : (meetsEither ? 'border-2 border-yellow-500' : 'border border-gray-200');
-                        return `
-                            <div class="${highlight} rounded-md p-3">
-                                <div class="font-semibold whitespace-nowrap text-xs sm:text-sm md:text-base lg:text-xl xl:text-2xl mb-2">${s.label}</div>
-                                <div class="text-gray-600 text-xs sm:text-sm md:text-base lg:text-lg xl:text-xl mb-1">
-                                    <div class="whitespace-nowrap">投票戶數：</div>
-                                    <div class="whitespace-nowrap font-bold text-blue-600">${s.count}（${countRatio.toFixed(2)}%）</div>
-                                </div>
-                                <div class="text-gray-600 text-xs sm:text-sm md:text-base lg:text-lg xl:text-xl">
-                                    <div class="whitespace-nowrap">區分權比例：</div>
-                                    <div class="whitespace-nowrap font-bold text-blue-600">${ownershipRatio.toFixed(2)}%</div>
-                                </div>
-                            </div>
-                        `;
-                    }).join('');
-                    
-                    const notVotedCountRatio = eligibleCount > 0 ? (notVotedEligibleHouseholds / eligibleCount) * 100 : 0;
-                    const notVotedOwnershipRatio = eligibleOwnershipTotal > 0 ? (notVotedOwnershipSum / eligibleOwnershipTotal) * 100 : 0;
-                    const notVotedHtml = `
-                        <div class="border border-gray-200 rounded-md p-3 bg-gray-50">
-                            <div class="font-semibold whitespace-nowrap text-xs sm:text-sm md:text-base lg:text-xl xl:text-2xl mb-2 text-gray-600">未投票</div>
-                            <div class="text-gray-600 text-xs sm:text-sm md:text-base lg:text-lg xl:text-xl mb-1">
-                                <div class="whitespace-nowrap">投票戶數：</div>
-                                <div class="whitespace-nowrap font-bold text-gray-600">${notVotedEligibleHouseholds}（${notVotedCountRatio.toFixed(2)}%）</div>
-                            </div>
-                            <div class="text-gray-600 text-xs sm:text-sm md:text-base lg:text-lg xl:text-xl">
-                                <div class="whitespace-nowrap">區分權比例：</div>
-                                <div class="whitespace-nowrap font-bold text-gray-600">${notVotedOwnershipRatio.toFixed(2)}%</div>
-                            </div>
-                        </div>
-                    `;
+                    const aggregated = aggregateTopicStatsPublic(t, eligibleResidents, eligibleResidentIdSet, eligibleValidOwnershipTotal, totalEligibleVotes, selectionByResident, residentsById);
+                    const combinedInvalidNotVoted = {
+                        count: aggregated.invalid.count + aggregated.notVoted.count,
+                        ownership: aggregated.invalid.ownership + aggregated.notVoted.ownership
+                    };
+                    const agreeCountRatio = totalEligibleVotes > 0 ? (aggregated.agree.count / totalEligibleVotes) * 100 : 0;
+                    const agreeOwnershipRatio = eligibleValidOwnershipTotal > 0 ? (aggregated.agree.ownership / eligibleValidOwnershipTotal) * 100 : 0;
+                    const agreePassed = agreeCountRatio >= countThreshold && agreeOwnershipRatio >= ownershipThreshold;
+                    const agreeHighlight = agreePassed ? 'border-2 border-green-500' : 'border border-gray-200';
+                    const disagreeCountRatio = totalEligibleVotes > 0 ? (aggregated.disagree.count / totalEligibleVotes) * 100 : 0;
+                    const disagreeOwnershipRatio = eligibleValidOwnershipTotal > 0 ? (aggregated.disagree.ownership / eligibleValidOwnershipTotal) * 100 : 0;
+                    const disagreePassed = disagreeCountRatio >= countThreshold && disagreeOwnershipRatio >= ownershipThreshold;
+                    const disagreeHighlight = disagreePassed ? 'border-2 border-yellow-500' : 'border border-gray-200';
 
                     const proposerText = t?.proposer?.type === 'resident' ? `住戶(${t?.proposer?.unit || ''})` : '管委會';
                     const displayName = getTopicDisplayNamePublic(t, selectedIdx);
+                    const agreeCount = aggregated.agree.count;
+                    const agreeCR = totalEligibleVotes > 0 ? (agreeCount / totalEligibleVotes) * 100 : 0;
+                    const agreeOR = eligibleValidOwnershipTotal > 0 ? (aggregated.agree.ownership / eligibleValidOwnershipTotal) * 100 : 0;
+                    const disagreeCount = aggregated.disagree.count;
+                    const disagreeCR = totalEligibleVotes > 0 ? (disagreeCount / totalEligibleVotes) * 100 : 0;
+                    const disagreeOR = eligibleValidOwnershipTotal > 0 ? (aggregated.disagree.ownership / eligibleValidOwnershipTotal) * 100 : 0;
+                    const mixCount = combinedInvalidNotVoted.count;
+                    const mixCR = totalEligibleVotes > 0 ? (mixCount / totalEligibleVotes) * 100 : 0;
+                    const mixOR = eligibleValidOwnershipTotal > 0 ? (combinedInvalidNotVoted.ownership / eligibleValidOwnershipTotal) * 100 : 0;
                     html = `
-                        <div class="bg-white p-4 rounded-lg shadow-sm">
-                            <div class="font-semibold mb-2 whitespace-nowrap text-lg sm:text-xl md:text-2xl lg:text-3xl">${displayName}</div>
-                            <div class="text-gray-700 mb-1 whitespace-pre-wrap text-sm sm:text-base md:text-lg lg:text-xl"><span class="font-bold">主旨：</span>${t.title || ''}</div>
-                            <div class="text-gray-700 mb-1 whitespace-pre-wrap text-sm sm:text-base md:text-lg lg:text-xl"><span class="font-bold">說明：</span>${t.description || '-'}</div>
-                            <div class="text-gray-700 mb-3 whitespace-pre-wrap text-sm sm:text-base md:text-lg lg:text-xl"><span class="font-bold">提案人：</span>${proposerText}</div>
-                            <div class="text-gray-600 whitespace-nowrap text-xs sm:text-sm md:text-base lg:text-lg xl:text-xl">
-                                <div>已報到應投票戶數：<span class="font-bold text-blue-600">${eligibleCount}</span></div>
-                                <div class="mt-1">
-                                    <span>已投票：<span class="font-bold text-blue-600">${votedEligibleHouseholds}</span></span>
-                                    <span class="mx-2">｜</span>
-                                    <span>未投票：<span class="font-bold text-blue-600">${notVotedEligibleHouseholds}</span></span>
-                                </div>
-                            </div>
-                            <div class="grid gap-3 mt-3" style="grid-template-columns: repeat(${columns}, minmax(0, 1fr));">
-                                ${optsHtml}
-                                ${notVotedHtml}
-                            </div>
+                        <div class="bg-white rounded-lg shadow-sm overflow-x-auto">
+                            <table class="min-w-full text-sm sm:text-base md:text-lg">
+                                <thead class="bg-gray-100 text-gray-700">
+                                    <tr>
+                                        <th class="px-3 py-2 text-left whitespace-nowrap border-b border-gray-200 sticky left-0 bg-gray-100 z-10">議題</th>
+                                        <th class="px-3 py-2 text-center whitespace-nowrap border-b border-gray-200">應投票戶數</th>
+                                        <th class="px-3 py-2 text-center whitespace-nowrap border-b border-gray-200 ${agreePassed ? 'bg-green-50' : ''}">同意<br><span class="text-xs font-normal text-gray-500">有效票數／<br>區分權</span></th>
+                                        <th class="px-3 py-2 text-center whitespace-nowrap border-b border-gray-200">不同意<br><span class="text-xs font-normal text-gray-500">有效票數／<br>區分權</span></th>
+                                        <th class="px-3 py-2 text-center whitespace-nowrap border-b border-gray-200">未投票、廢票<br><span class="text-xs font-normal text-gray-500">有效票數／<br>區分權</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr class="hover:bg-gray-50">
+                                        <td class="px-3 py-3 border-b border-gray-100 whitespace-nowrap sticky left-0 bg-white z-[1]"><span class="font-bold text-base sm:text-lg md:text-xl">${displayName}</span></td>
+                                        <td class="px-3 py-3 border-b border-gray-100 text-center font-bold text-gray-800 whitespace-nowrap">${eligibleCount}<div class="text-xs sm:text-sm text-gray-500 mt-1">已投票 ${votedEligibleVotes}／<br>未投票 ${notVotedEligibleVotes}</div></td>
+                                        <td class="px-3 py-3 border-b border-gray-100 text-center ${agreeHighlight.includes('green-500') ? 'bg-green-50' : ''}">
+                                            <div class="font-bold text-blue-600 whitespace-nowrap">${agreeCount}（${agreeCR.toFixed(2)}%）</div>
+                                            <div class="text-sm text-blue-500 mt-1 whitespace-nowrap">區分權 ${agreeOR.toFixed(2)}%</div>
+                                        </td>
+                                        <td class="px-3 py-3 border-b border-gray-100 text-center">
+                                            <div class="font-bold text-red-600 whitespace-nowrap">${disagreeCount}（${disagreeCR.toFixed(2)}%）</div>
+                                            <div class="text-sm text-red-500 mt-1 whitespace-nowrap">區分權 ${disagreeOR.toFixed(2)}%</div>
+                                        </td>
+                                        <td class="px-3 py-3 border-b border-gray-100 text-center bg-gray-50">
+                                            <div class="font-bold text-gray-700 whitespace-nowrap">${mixCount}（${mixCR.toFixed(2)}%）</div>
+                                            <div class="text-sm text-gray-500 mt-1 whitespace-nowrap">區分權 ${mixOR.toFixed(2)}%</div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
                     `;
                 } else {
-                    // List mode: single column for one topic per row
-                    publicDashboardContent.className = 'grid grid-cols-1 gap-6 flex-grow overflow-y-auto min-h-0 pb-20 md:pb-0';
-                    // 列表模式：原本的全部議題一併呈現，加入切換控制與議題資訊
+                    // List mode: all topics as rows in a single table
+                    publicDashboardContent.className = 'flex-grow overflow-y-auto min-h-0 pb-20 md:pb-0 w-full';
                     controlsHtml = `
-                        <div class="relative w-full h-9">
-                            <div class="absolute left-1/2 -translate-x-1/2">${toggleHtml}</div>
-                            <button id="toggle-public-view-mode" class="absolute right-0 px-2 py-1 text-xs sm:text-sm bg-gray-200 hover:bg-gray-300 rounded">切換為分頁</button>
+                        <div class="w-full">
+                            <div class="relative w-full h-9">
+                                <div class="absolute left-1/2 -translate-x-1/2">${toggleHtml}</div>
+                            </div>
                         </div>
                     `;
+                    let rowsHtml = '';
                     topics.forEach((t, idx) => {
                         const eligibleResidents = checkedInResidents.filter(r => isResidentAllowedForTopicPublic(r, t));
                         const eligibleResidentIdSet = new Set(eligibleResidents.map(r => r.id));
                         const eligibleCount = eligibleResidents.reduce((sum, r) => sum + (parseInt(r.householdCount, 10) || 1), 0);
-                        const eligibleOwnershipTotal = eligibleResidents.reduce((sum, r) => sum + (parseFloat(r.ownership) || 0), 0);
+                        const eligibleValidOwnershipTotal = eligibleResidents.reduce((sum, r) => sum + getVOPublic(r), 0);
                         const tvotes = votes.filter(v => v.topicId === t.id);
                         const selectionByResident = new Map();
                         tvotes.forEach(v => {
                             if (!selectionByResident.has(v.residentId)) selectionByResident.set(v.residentId, new Set());
                             selectionByResident.get(v.residentId).add(v.optionIndex);
                         });
-                        const votedEligibleHouseholds = eligibleResidents.reduce((sum, r) => selectionByResident.has(r.id) ? sum + (parseInt(r.householdCount, 10) || 1) : sum, 0);
-                        const notVotedEligibleHouseholds = Math.max(eligibleCount - votedEligibleHouseholds, 0);
-                        const optionStats = (Array.isArray(t.options) ? t.options : []).map((opt, optIdx) => {
-                            let count = 0;
-                            let ownershipSum = 0;
-                            selectionByResident.forEach((set, rid) => {
-                                if (set.has(optIdx) && eligibleResidentIdSet.has(rid)) {
-                                    const rr = residentsById[rid];
-                                    const hc = parseInt(rr?.householdCount, 10) || 1;
-                                    count += hc;
-                                    ownershipSum += parseFloat(rr?.ownership) || 0;
-                                }
-                            });
-                            return { label: opt.label || `選項${optIdx + 1}`, count, ownership: ownershipSum };
-                        });
+                        const totalEligibleVotes = eligibleResidents.reduce((sum, r) => sum + getVVPublic(r), 0);
+                        const votedEligibleVotes = eligibleResidents.reduce((sum, r) => selectionByResident.has(r.id) ? sum + getVVPublic(r) : sum, 0);
+                        const notVotedEligibleVotes = Math.max(totalEligibleVotes - votedEligibleVotes, 0);
                         const countThreshold = parseFloat(t.passCountThresholdPercent ?? 50);
                         const ownershipThreshold = parseFloat(t.passOwnershipThresholdPercent ?? 50);
-                        const optsHtml = optionStats.map(s => {
-                            const countRatio = eligibleCount > 0 ? (s.count / eligibleCount) * 100 : 0;
-                            const ownershipRatio = eligibleOwnershipTotal > 0 ? (s.ownership / eligibleOwnershipTotal) * 100 : 0;
-                            const meetsBoth = countRatio >= countThreshold && ownershipRatio >= ownershipThreshold;
-                            const meetsEither = !meetsBoth && (countRatio >= countThreshold || ownershipRatio >= ownershipThreshold);
-                            const highlight = meetsBoth ? 'border-2 border-green-500' : (meetsEither ? 'border-2 border-yellow-500' : 'border border-gray-200');
-                            return `
-                                <div class="${highlight} rounded-md p-3">
-                                    <div class="font-semibold whitespace-nowrap text-xs sm:text-sm md:text-base lg:text-xl xl:text-2xl mb-2">${s.label}</div>
-                                    <div class="text-gray-600 text-xs sm:text-sm md:text-base lg:text-lg xl:text-xl mb-1">
-                                        <div class="whitespace-nowrap">投票戶數：</div>
-                                        <div class="whitespace-nowrap font-bold text-blue-600">${s.count}（${countRatio.toFixed(2)}%）</div>
-                                    </div>
-                                    <div class="text-gray-600 text-xs sm:text-sm md:text-base lg:text-lg xl:text-xl">
-                                        <div class="whitespace-nowrap">區分權比例：</div>
-                                        <div class="whitespace-nowrap font-bold text-blue-600">${ownershipRatio.toFixed(2)}%</div>
-                                    </div>
-                                </div>
-                            `;
-                        }).join('');
+                        const aggregated = aggregateTopicStatsPublic(t, eligibleResidents, eligibleResidentIdSet, eligibleValidOwnershipTotal, totalEligibleVotes, selectionByResident, residentsById);
+                        const combinedL = {
+                            count: aggregated.invalid.count + aggregated.notVoted.count,
+                            ownership: aggregated.invalid.ownership + aggregated.notVoted.ownership
+                        };
+                        const agreeCountRatio = totalEligibleVotes > 0 ? (aggregated.agree.count / totalEligibleVotes) * 100 : 0;
+                        const agreeOwnershipRatio = eligibleValidOwnershipTotal > 0 ? (aggregated.agree.ownership / eligibleValidOwnershipTotal) * 100 : 0;
+                        const agreePassed = agreeCountRatio >= countThreshold && agreeOwnershipRatio >= ownershipThreshold;
+                        const disagreeCountRatio = totalEligibleVotes > 0 ? (aggregated.disagree.count / totalEligibleVotes) * 100 : 0;
+                        const disagreeOwnershipRatio = eligibleValidOwnershipTotal > 0 ? (aggregated.disagree.ownership / eligibleValidOwnershipTotal) * 100 : 0;
+                        const mixCountRatio = totalEligibleVotes > 0 ? (combinedL.count / totalEligibleVotes) * 100 : 0;
+                        const mixOwnershipRatio = eligibleValidOwnershipTotal > 0 ? (combinedL.ownership / eligibleValidOwnershipTotal) * 100 : 0;
                         const proposerText = t?.proposer?.type === 'resident' ? `住戶(${t?.proposer?.unit || ''})` : '管委會';
                         const displayName = getTopicDisplayNamePublic(t, idx);
-                        html += `
-                            <div class="bg-white p-4 rounded-lg shadow-sm">
-                                <div class="flex items-center justify-between">
-                                    <div>
-                                        <div class="font-semibold whitespace-nowrap text-lg sm:text-xl md:text-2xl lg:text-3xl">${displayName}</div>
-                                    </div>
-                                    <div class="flex items-center gap-2">
-                                        <div class="text-gray-600 whitespace-nowrap text-xs sm:text-sm md:text-base lg:text-lg xl:text-xl text-right">
-                                            <div>已報到應投票戶數：<span class="font-bold text-blue-600">${eligibleCount}</span></div>
-                                            <div class="mt-1">
-                                                <span>已投票：<span class="font-bold text-blue-600">${votedEligibleHouseholds}</span></span>
-                                                <span class="mx-2">｜</span>
-                                                <span>未投票：<span class="font-bold text-blue-600">${notVotedEligibleHouseholds}</span></span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="grid gap-3 mt-3" style="grid-template-columns: repeat(${optionStats.length || 1}, minmax(0, 1fr));">
-                                    ${optsHtml}
-                                </div>
-                            </div>
+                        rowsHtml += `
+                            <tr class="hover:bg-gray-50">
+                                <td class="px-3 py-3 border-b border-gray-100 whitespace-nowrap sticky left-0 bg-white z-[1]"><span class="font-bold text-base sm:text-lg md:text-xl">${displayName}</span></td>
+                                <td class="px-3 py-3 border-b border-gray-100 text-center font-bold text-gray-800 whitespace-nowrap">${eligibleCount}<div class="text-xs sm:text-sm text-gray-500 mt-1">已投票 ${votedEligibleVotes}／<br>未投票 ${notVotedEligibleVotes}</div></td>
+                                <td class="px-3 py-3 border-b border-gray-100 text-center ${agreePassed ? 'bg-green-50' : ''}">
+                                    <div class="font-bold text-blue-600 whitespace-nowrap">${aggregated.agree.count}（${agreeCountRatio.toFixed(2)}%）</div>
+                                    <div class="text-sm text-blue-500 mt-1 whitespace-nowrap">區分權 ${agreeOwnershipRatio.toFixed(2)}%</div>
+                                </td>
+                                <td class="px-3 py-3 border-b border-gray-100 text-center">
+                                    <div class="font-bold text-red-600 whitespace-nowrap">${aggregated.disagree.count}（${disagreeCountRatio.toFixed(2)}%）</div>
+                                    <div class="text-sm text-red-500 mt-1 whitespace-nowrap">區分權 ${disagreeOwnershipRatio.toFixed(2)}%</div>
+                                </td>
+                                <td class="px-3 py-3 border-b border-gray-100 text-center bg-gray-50">
+                                    <div class="font-bold text-gray-700 whitespace-nowrap">${combinedL.count}（${mixCountRatio.toFixed(2)}%）</div>
+                                    <div class="text-sm text-gray-500 mt-1 whitespace-nowrap">區分權 ${mixOwnershipRatio.toFixed(2)}%</div>
+                                </td>
+                            </tr>
                         `;
                     });
+                    html = `
+                        <div class="bg-white rounded-lg shadow-sm overflow-x-auto">
+                            <table class="min-w-full text-sm sm:text-base md:text-lg">
+                                <thead class="bg-gray-100 text-gray-700">
+                                    <tr>
+                                        <th class="px-3 py-2 text-left whitespace-nowrap border-b border-gray-200 sticky left-0 bg-gray-100 z-10">議題</th>
+                                        <th class="px-3 py-2 text-center whitespace-nowrap border-b border-gray-200">應投票戶數</th>
+                                        <th class="px-3 py-2 text-center whitespace-nowrap border-b border-gray-200">同意<br><span class="text-xs font-normal text-gray-500">有效票數／<br>區分權</span></th>
+                                        <th class="px-3 py-2 text-center whitespace-nowrap border-b border-gray-200">不同意<br><span class="text-xs font-normal text-gray-500">有效票數／<br>區分權</span></th>
+                                        <th class="px-3 py-2 text-center whitespace-nowrap border-b border-gray-200">未投票、廢票<br><span class="text-xs font-normal text-gray-500">有效票數／<br>區分權</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>${rowsHtml || '<tr><td colspan="5" class="px-3 py-8 text-center text-gray-500">尚無議題資料</td></tr>'}</tbody>
+                            </table>
+                        </div>
+                    `;
                 }
+                // end of mode blocks
 
                 publicControls.innerHTML = controlsHtml;
                 const chkBtn2 = publicControls.querySelector('#public-toggle-checkin');
                 const voteBtn2 = publicControls.querySelector('#public-toggle-vote');
-                if (chkBtn2) chkBtn2.addEventListener('click', (e) => { e.preventDefault(); updatePublicUrlAndTarget('checkin'); renderPublicDashboard(eventData, residentsData); });
-                if (voteBtn2) voteBtn2.addEventListener('click', (e) => { e.preventDefault(); updatePublicUrlAndTarget('vote'); renderPublicVoteDashboard(eventData, residentsData); });
+                if (chkBtn2) chkBtn2.addEventListener('click', (e) => { e.preventDefault(); window.publicVoteSubMode = 'summary'; updatePublicUrlAndTarget('checkin'); renderPublicDashboard(eventData, residentsData); });
+                if (voteBtn2) voteBtn2.addEventListener('click', (e) => { e.preventDefault(); window.publicVoteSubMode = 'summary'; updatePublicUrlAndTarget('vote'); renderPublicVoteDashboard(eventData, residentsData); });
                 publicDashboardContent.innerHTML = html;
-                const toggleBtn = publicControls.querySelector('#toggle-public-view-mode');
-                if (toggleBtn) {
-                    toggleBtn.addEventListener('click', () => {
-                        window.publicVoteViewMode = (mode === 'tabs') ? 'list' : 'tabs';
-                        renderPublicVoteDashboard(eventData, residentsData);
-                    });
-                }
                 publicControls.querySelectorAll('.public-topic-tab').forEach(btn => {
                     btn.addEventListener('click', () => {
                         const idx = parseInt(btn.getAttribute('data-idx'), 10) || 0;
